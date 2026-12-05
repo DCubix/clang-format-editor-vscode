@@ -18,7 +18,9 @@ VS Code custom editor for `.clang-format`, `_clang-format`, `.clangd` and `.clan
 - [ ] Manual test in a real Extension Development Host (F5)
 - [x] Marketplace publisher ID is `diegotek` (set in package.json)
 - [ ] Add a real VS Code screenshot to README
-- [ ] Publish (vsce publish, or Trusted Publishing from GitHub Actions)
+- [x] Publish workflow `.github/workflows/publish.yml` (tag `v*` → test, package, `vsce publish --oidc`)
+- [ ] Add Trusted Publishing policy on the `diegotek` publisher (user)
+- [ ] Push tag `v0.1.0` to publish
 
 ## Log
 ### 2026-12-04
@@ -39,8 +41,10 @@ VS Code custom editor for `.clang-format`, `_clang-format`, `.clangd` and `.clan
 - License check — `gh api repos/SchemaStore/schemastore --jq .license.spdx_id` → `Apache-2.0`
 - Publisher ID — `npx vsce package` → manifest `Publisher="diegotek"`
 - AI rules check — `pdftotext` of Marketplace Terms of Use (Sept 2025) and VS Marketplace Publisher Agreement (June 2021), grep `artificial|AI|generat|machine learning` → no AI clause
+- Workflow steps on a clean copy — `npm ci` ok; `npm test` → pass 6; `npx vsce package --out extension.vsix` (no prebuilt dist) → `Packaged: extension.vsix (15 files, 87.69 KB)`
 
 ## Unverified / Pending
+- Publish workflow has not run on GitHub; the `--oidc` exchange needs the Trusted Publishing policy first.
 - Extension not yet run inside a real VS Code window: custom editor activation, WorkspaceEdit round trip, preview message flow and create-file commands are NOT tested.
 
 ## Errors & Fixes
@@ -48,6 +52,7 @@ VS Code custom editor for `.clang-format`, `_clang-format`, `.clangd` and `.clan
 |-------|-------|-----|----------|
 | `node --test src/` MODULE_NOT_FOUND | directory arg not a test glob | `node --test src/*.test.mts` | `npm test` → pass 6 |
 | `Cannot find name 'setTimeout'` | TS 7 does not auto-include `@types` | `"types": ["node","vscode"]` in tsconfig | `npm run build` → Done |
+| `vsce package` in scratchpad clone: entrypoint missing, `vsce ls` empty | location-specific to the scratchpad path (same files at another path package fine) | none needed; runner path is normal | copy at `/tmp/claude-1000/vscici` → `Packaged: extension.vsix` |
 | Splitter did not move on drag | pointer capture did not receive moves | listen on `window` for pointermove/pointerup | drag → `--split: 25%` |
 | Options like AlignConsecutiveAssignments shown as raw text | schema uses `oneOf: [enum, object]` | render the object variant as a group; nested set replaces scalar shorthand | browser screenshot; test "nested set replaces a scalar shorthand" passes |
 

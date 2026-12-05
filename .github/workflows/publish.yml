@@ -1,0 +1,55 @@
+# Publishes the extension to the VS Code Marketplace when a version tag is pushed.
+#
+# One-time setup on https://marketplace.visualstudio.com/manage/publishers/diegotek
+# (Trusted Publishing page): add a policy with
+#   owner: DCubix, repository: clang-format-editor-vscode,
+#   workflow: publish.yml, environment: marketplace
+#
+# Release: bump "version" in package.json, add a CHANGELOG entry, then
+#   git tag v0.1.0 && git push origin v0.1.0
+name: Publish
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: marketplace
+    permissions:
+      contents: read
+      id-token: write # needed for the OIDC token exchanged with the Marketplace
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm test
+
+      - name: Check tag matches package.json version
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json version $version"
+            exit 1
+          fi
+
+      - name: Package
+        run: npx vsce package --out extension.vsix
+
+      - name: Publish to the VS Code Marketplace
+        run: npx vsce publish --oidc --packagePath extension.vsix
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vsix
+          path: extension.vsix

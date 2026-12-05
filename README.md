@@ -37,6 +37,27 @@ npm test
 
 Press F5 in VS Code to start an Extension Development Host with `test-fixtures/` open. `npm run package` builds a minified `.vsix`. `npm run fetch-schemas` downloads the latest schemas.
 
+## Releasing
+
+Publishing runs in GitHub Actions ([.github/workflows/publish.yml](.github/workflows/publish.yml)) with Marketplace Trusted Publishing, so no token is stored.
+
+One-time setup: on the `diegotek` publisher's **Trusted Publishing** page, add a policy with owner `DCubix`, repository `clang-format-editor-vscode`, workflow `publish.yml`, environment `marketplace`.
+
+For each release:
+
+1. Set `version` in `package.json` and add a `CHANGELOG.md` entry. Commit and push.
+2. Tag and push the tag. The tag must be `v` + the `package.json` version:
+
+```bash
+git tag v0.1.0
+```
+
+```bash
+git push origin v0.1.0
+```
+
+The workflow runs the tests, packages the `.vsix`, publishes it, and uploads the `.vsix` as a build artifact.
+
 The icon source is `images/icon.svg`. Regenerate the PNG with:
 
 ```bash
