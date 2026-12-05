@@ -1,0 +1,37 @@
+# TASK: Clang Config Editor (VS Code extension)
+> Created: 2026-12-04 | Updated: 2026-12-04
+
+## Goal
+VS Code custom editor for `.clang-format`, `_clang-format`, `.clangd` and `.clang-tidy`. Options are edited with form controls built from SchemaStore schemas. `.clang-format` gets a live clang-format preview. Commands create these files when missing.
+
+## Plan
+- [x] Project setup (git, package.json, tsconfig, esbuild, launch config)
+- [x] SchemaStore schemas in `schemas/` + `scripts/fetch-schemas.mjs`
+- [x] `src/yamlEdit.ts` set/remove keys keeping comments, with tests
+- [x] Custom editor + webview form (`src/extension.ts`, `media/editor.js`, `media/editor.css`)
+- [x] clang-format preview and style defaults from `--dump-config`
+- [x] Create-file commands (`Clang Config: Create .clang-format/.clangd/.clang-tidy`)
+- [x] Package `.vsix`
+- [x] GitHub repo (public) and push
+- [ ] Manual test in a real Extension Development Host (F5)
+
+## Log
+### 2026-12-04
+- YAML helper tests — `npm test` → pass 6, fail 0
+- Build — `npm run build` → `dist/extension.js 265.8kb`, tsc no errors
+- clang-format inline JSON style — `clang-format --assume-filename=sample.cpp '--style={"BasedOnStyle":"Google",...}' < media/sample.cpp` → formatted output, exit 0
+- Webview form in browser with a mocked `acquireVsCodeApi` — search "shortfunc" shows 2 rows; select change posts `{type:'set', path:['AllowShortFunctionsOnASingleLine'], value:'Inline'}`; ColumnLimit placeholder `default: 80`; clangd "Only set" shows CompileFlags.Add and Diagnostics.UnusedIncludes
+- Package — `npm run package` → `clang-config-editor-0.1.0.vsix (13 files, 84.6 KB)`
+
+## Unverified / Pending
+- Extension not yet run inside a real VS Code window: custom editor activation, WorkspaceEdit round trip, preview message flow and create-file commands are NOT tested.
+
+## Errors & Fixes
+| Error | Cause | Fix | Evidence |
+|-------|-------|-----|----------|
+| `node --test src/` MODULE_NOT_FOUND | directory arg not a test glob | `node --test src/*.test.mts` | `npm test` → pass 6 |
+| `Cannot find name 'setTimeout'` | TS 7 does not auto-include `@types` | `"types": ["node","vscode"]` in tsconfig | `npm run build` → Done |
+| Options like AlignConsecutiveAssignments shown as raw text | schema uses `oneOf: [enum, object]` | render the object variant as a group; nested set replaces scalar shorthand | browser screenshot; test "nested set replaces a scalar shorthand" passes |
+
+## Current State
+The extension builds, unit tests pass, and a `.vsix` is produced. The webview form was checked in a browser with mocked VS Code messages. It has not been run in a real VS Code Extension Development Host yet. Next: press F5, open `test-fixtures/.clang-format`, toggle options, and check the file text, undo and preview.

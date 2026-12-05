@@ -1,0 +1,8 @@
+src/
+scripts/
+test-fixtures/
+.vscode/
+node_modules/
+tsconfig.json
+TASK.md
+**/*.map
