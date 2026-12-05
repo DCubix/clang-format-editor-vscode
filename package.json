@@ -4,11 +4,23 @@
   "description": "Visual editor for .clang-format, .clangd and .clang-tidy files, with a live clang-format preview.",
   "version": "0.1.0",
   "publisher": "DCubix",
+  "icon": "images/icon.png",
+  "galleryBanner": {
+    "color": "#112540",
+    "theme": "dark"
+  },
+  "preview": true,
+  "pricing": "Free",
   "license": "MIT",
   "repository": {
     "type": "git",
     "url": "https://github.com/DCubix/clang-format-editor-vscode"
   },
+  "homepage": "https://github.com/DCubix/clang-format-editor-vscode#readme",
+  "bugs": {
+    "url": "https://github.com/DCubix/clang-format-editor-vscode/issues"
+  },
+  "qna": "https://github.com/DCubix/clang-format-editor-vscode/issues",
   "engines": {
     "vscode": "^1.90.0"
   },
@@ -21,7 +33,12 @@
     "clangd",
     "clang-tidy",
     "c++",
-    "formatting"
+    "c",
+    "formatting",
+    "format",
+    "style",
+    "config",
+    "yaml"
   ],
   "main": "./dist/extension.js",
   "contributes": {
@@ -98,8 +115,8 @@
     "watch": "esbuild src/extension.ts --bundle --platform=node --format=cjs --external:vscode --outfile=dist/extension.js --sourcemap --watch",
     "test": "node --test src/*.test.mts",
     "fetch-schemas": "node scripts/fetch-schemas.mjs",
-    "package": "npm run build && vsce package",
-    "vscode:prepublish": "npm run build"
+    "package": "vsce package",
+    "vscode:prepublish": "npm run build -- --minify"
   },
   "dependencies": {
     "yaml": "^2.9.1"
