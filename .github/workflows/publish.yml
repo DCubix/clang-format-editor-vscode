@@ -1,12 +1,12 @@
-# Publishes the extension to the VS Code Marketplace when a version tag is pushed.
+# Publishes the extension when a version tag is pushed:
+# - VS Code Marketplace (VS Code)
+# - Open VSX (VSCodium, Antigravity, Devin Desktop/Windsurf, Cursor, Gitpod and other VS Code-based editors)
 #
-# One-time setup on https://marketplace.visualstudio.com/manage/publishers/diegotek
-# (Trusted Publishing page): add a policy with
-#   owner: DCubix, repository: clang-format-editor-vscode,
-#   workflow: publish.yml, environment: marketplace
+# Both registries use trusted publishing (OIDC), so no token is stored in the repository.
+# One-time setup is described in README.md, section "Releasing".
 #
 # Release: bump "version" in package.json, add a CHANGELOG entry, then
-#   git tag v0.1.0 && git push origin v0.1.0
+#   git tag v0.1.1 && git push origin v0.1.1
 name: Publish
 
 on:
@@ -17,12 +17,8 @@ permissions:
   contents: read
 
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
-    environment: marketplace
-    permissions:
-      contents: read
-      id-token: write # needed for the OIDC token exchanged with the Marketplace
     steps:
       - uses: actions/checkout@v4
 
@@ -46,10 +42,49 @@ jobs:
       - name: Package
         run: npx vsce package --out extension.vsix
 
-      - name: Publish to the VS Code Marketplace
-        run: npx vsce publish --oidc --packagePath extension.vsix
-
       - uses: actions/upload-artifact@v4
         with:
           name: vsix
           path: extension.vsix
+
+  marketplace:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: marketplace
+    permissions:
+      contents: read
+      id-token: write # OIDC token exchanged with the VS Code Marketplace
+    steps:
+      - uses: actions/checkout@v4 # the CLI reads package.json and README from the working directory
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: vsix
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Publish to the VS Code Marketplace
+        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath extension.vsix
+
+  openvsx:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: openvsx
+    permissions:
+      contents: read
+      id-token: write # OIDC token exchanged with Open VSX
+    steps:
+      - uses: actions/checkout@v4 # the CLI reads package.json and README from the working directory
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: vsix
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Publish to Open VSX
+        run: npx --yes ovsx@1.4.0 publish --trusted-publishing --packagePath extension.vsix
