@@ -3,7 +3,7 @@
   "displayName": "Clang Config Editor",
   "description": "Visual editor for .clang-format, .clangd and .clang-tidy files, with a live clang-format preview.",
   "version": "0.1.0",
-  "publisher": "DCubix",
+  "publisher": "diegotek",
   "icon": "images/icon.png",
   "galleryBanner": {
     "color": "#112540",

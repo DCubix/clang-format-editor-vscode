@@ -16,7 +16,7 @@ VS Code custom editor for `.clang-format`, `_clang-format`, `.clangd` and `.clan
 - [x] UI restyle and responsiveness pass
 - [x] Marketplace prep: icon, metadata, CHANGELOG, third-party notices
 - [ ] Manual test in a real Extension Development Host (F5)
-- [ ] Create Marketplace publisher `DCubix` (user, at https://marketplace.visualstudio.com/manage)
+- [x] Marketplace publisher ID is `diegotek` (set in package.json)
 - [ ] Add a real VS Code screenshot to README
 - [ ] Publish (vsce publish, or Trusted Publishing from GitHub Actions)
 
@@ -37,6 +37,7 @@ VS Code custom editor for `.clang-format`, `_clang-format`, `.clangd` and `.clan
 - Marketplace prep — `npx vsce package` → `clang-config-editor-0.1.0.vsix (15 files, 87.68 KB)`, no warnings; manifest has `<Icon>extension/images/icon.png</Icon>` and `Public Preview` flag
 - Name check — Marketplace search "clang config editor" → no extension with displayName "Clang Config Editor"
 - License check — `gh api repos/SchemaStore/schemastore --jq .license.spdx_id` → `Apache-2.0`
+- Publisher ID — `npx vsce package` → manifest `Publisher="diegotek"`
 - AI rules check — `pdftotext` of Marketplace Terms of Use (Sept 2025) and VS Marketplace Publisher Agreement (June 2021), grep `artificial|AI|generat|machine learning` → no AI clause
 
 ## Unverified / Pending
@@ -51,4 +52,4 @@ VS Code custom editor for `.clang-format`, `_clang-format`, `.clangd` and `.clan
 | Options like AlignConsecutiveAssignments shown as raw text | schema uses `oneOf: [enum, object]` | render the object variant as a group; nested set replaces scalar shorthand | browser screenshot; test "nested set replaces a scalar shorthand" passes |
 
 ## Current State
-The extension builds, unit tests pass, and a `.vsix` is produced. The webview (restyled, with debounced live inputs, set-count badges, column-limit ruler in the preview, draggable splitter, stacked layout under 760 px) was checked in a browser with mocked VS Code messages. It has not been run in a real VS Code Extension Development Host yet. Marketplace metadata, icon and notices are in place; the publisher account does not exist yet. Next: press F5, open `test-fixtures/.clang-format`, toggle options, and check the file text, undo and preview.
+The extension builds, unit tests pass, and a `.vsix` is produced. The webview (restyled, with debounced live inputs, set-count badges, column-limit ruler in the preview, draggable splitter, stacked layout under 760 px) was checked in a browser with mocked VS Code messages. It has not been run in a real VS Code Extension Development Host yet. Marketplace metadata, icon and notices are in place; publisher ID is `diegotek`. Next: press F5, open `test-fixtures/.clang-format`, toggle options, and check the file text, undo and preview.
