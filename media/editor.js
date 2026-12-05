@@ -3,12 +3,14 @@
 (function () {
   const vscode = acquireVsCodeApi();
   const app = document.getElementById('app');
+  const state = vscode.getState() || {}; // { split, search, onlySet }
 
   let rootSchema = {};
   let values = {};
   let defaults = {};
+  let isClangFormat = false;
   const fields = new Map(); // JSON.stringify(path) -> { path, control, kind, row }
-  const groups = []; // { path, shorthand }: shows a scalar value set where the schema expects a map
+  const groups = []; // { path, details, shorthand, badge }
 
   const el = (tag, attrs = {}, ...children) => {
     const node = document.createElement(tag);
@@ -20,8 +22,18 @@
     node.append(...children);
     return node;
   };
-
+  const $ = (id) => document.getElementById(id);
+  const saveState = (patch) => vscode.setState(Object.assign(state, patch));
   const getIn = (obj, path) => path.reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), obj);
+  const formatValue = (v) => (typeof v === 'string' ? v : JSON.stringify(v));
+
+  function debounce(fn, ms) {
+    let t;
+    return (...args) => {
+      clearTimeout(t);
+      t = setTimeout(() => fn(...args), ms);
+    };
+  }
 
   // Follows local "$ref"s. External refs (e.g. "base.json#...") resolve to {}.
   function resolve(node) {
@@ -49,7 +61,10 @@
     return 'raw';
   }
 
-  const send = (path, value, raw = false) => vscode.postMessage({ type: 'set', path, value, raw });
+  function send(path, value, raw = false) {
+    setBusy(true);
+    vscode.postMessage({ type: 'set', path, value, raw });
+  }
 
   // clang-format descriptions start with "clang-format X.Y\n\n". Split that off as a version tag.
   function splitDescription(text = '') {
@@ -57,50 +72,60 @@
     return m ? { version: m[1], text: text.slice(m[0].length) } : { version: '', text };
   }
 
+  function buildControl(kind, path, schema) {
+    if (kind === 'enum' || kind === 'bool') {
+      const options = kind === 'bool' ? [true, false] : schema.enum;
+      const select = el('select', {
+        onchange: () => send(path, select.value === '' ? null : JSON.parse(select.value)),
+      });
+      select.append(el('option', { value: '' }, '(unset)'));
+      for (const o of options) select.append(el('option', { value: JSON.stringify(o) }, String(o)));
+      return select;
+    }
+    let input;
+    const read = () => {
+      const v = input.value.trim();
+      if (v === '') return null;
+      return kind === 'number' ? Number(v) : input.value;
+    };
+    // Typing sends after a short pause, so the preview follows without waiting for blur.
+    const sendSoon = debounce(() => {
+      if (kind !== 'number' || input.validity.valid) send(path, read(), kind === 'raw');
+    }, 400);
+    if (kind === 'raw') {
+      input = el('textarea', { rows: 1, spellcheck: 'false', oninput: sendSoon });
+    } else {
+      input = el('input', { type: kind === 'number' ? 'number' : 'text', spellcheck: 'false', oninput: sendSoon });
+      if (schema.minimum !== undefined) input.min = schema.minimum;
+      if (schema.maximum !== undefined) input.max = schema.maximum;
+    }
+    return input;
+  }
+
   function buildRow(name, path, schema) {
     const kind = kindOf(schema);
     const { version, text } = splitDescription(schema.description);
-    let control;
-
-    if (kind === 'enum' || kind === 'bool') {
-      const options = kind === 'bool' ? [true, false] : schema.enum;
-      control = el('select', {
-        onchange: () => send(path, control.value === '' ? null : JSON.parse(control.value)),
-      });
-      control.append(el('option', { value: '' }, '(unset)'));
-      for (const o of options) control.append(el('option', { value: JSON.stringify(o) }, String(o)));
-    } else if (kind === 'number') {
-      control = el('input', {
-        type: 'number',
-        onchange: () => send(path, control.value === '' ? null : Number(control.value)),
-      });
-      if (schema.minimum !== undefined) control.min = schema.minimum;
-      if (schema.maximum !== undefined) control.max = schema.maximum;
-    } else if (kind === 'string') {
-      control = el('input', { type: 'text', onchange: () => send(path, control.value === '' ? null : control.value) });
-    } else {
-      control = el('textarea', {
-        rows: 2,
-        spellcheck: 'false',
-        placeholder: 'YAML or JSON value',
-        onchange: () => send(path, control.value.trim() === '' ? null : control.value, true),
-      });
-    }
-
-    const reset = el('button', { class: 'reset', title: 'Remove this key', onclick: () => send(path, null) }, '×');
+    const control = buildControl(kind, path, schema);
+    const id = 'f-' + path.join('-');
+    control.id = id;
+    const desc = text
+      ? el('div', { class: 'desc', title: 'Click to expand', onclick: () => desc.classList.toggle('open') }, text)
+      : '';
     const row = el(
       'div',
-      { class: 'row', 'data-search': (name + ' ' + text).toLowerCase() },
+      { class: 'row', 'data-search': (path.join('.') + ' ' + text).toLowerCase() },
       el(
         'div',
-        { class: 'head' },
-        el('label', { class: 'name' }, name),
-        version ? el('span', { class: 'version' }, version) : '',
-        el('span', { class: 'spacer' }),
-        control,
-        reset,
+        { class: 'info' },
+        el('label', { class: 'name', for: id }, name, version ? el('span', { class: 'version' }, version) : ''),
+        desc,
       ),
-      text ? el('div', { class: 'desc', title: text }, text) : '',
+      el(
+        'div',
+        { class: 'control' },
+        control,
+        el('button', { class: 'reset icon', title: 'Remove this key', 'aria-label': `Remove ${name}`, onclick: () => send(path, null) }, '×'),
+      ),
     );
     fields.set(JSON.stringify(path), { path, control, kind, row });
     return row;
@@ -115,13 +140,21 @@
       if (kindOf(s) === 'group') {
         const { text } = splitDescription(s.description);
         const shorthand = el('span', { class: 'shorthand' });
+        const badge = el('span', { class: 'badge', hidden: '' });
         const details = el(
           'details',
           { class: 'group' },
-          el('summary', {}, name, shorthand, text ? el('span', { class: 'desc' }, ' ' + text.split('\n')[0]) : ''),
+          el(
+            'summary',
+            {},
+            el('span', { class: 'group-name' }, name),
+            badge,
+            shorthand,
+            text ? el('span', { class: 'group-desc' }, text.split('\n')[0]) : '',
+          ),
           buildGroup(s, p),
         );
-        groups.push({ path: p, shorthand });
+        groups.push({ path: p, details, shorthand, badge });
         container.append(details);
       } else {
         container.append(buildRow(name, p, s));
@@ -130,82 +163,186 @@
     return container;
   }
 
-  function formatValue(v) {
-    return typeof v === 'string' ? v : JSON.stringify(v);
-  }
-
   function refresh() {
+    const setCounts = new Map(); // group path -> number of set fields inside
+    let setTotal = 0;
     for (const { path, control, kind, row } of fields.values()) {
       const v = getIn(values, path);
       const isSet = v !== undefined;
       row.classList.toggle('set', isSet);
+      if (isSet) {
+        setTotal++;
+        for (let i = 1; i < path.length; i++) {
+          const key = JSON.stringify(path.slice(0, i));
+          setCounts.set(key, (setCounts.get(key) || 0) + 1);
+        }
+      }
       if (control === document.activeElement) continue;
       const def = getIn(defaults, path);
       if (kind === 'enum' || kind === 'bool') {
         control.value = isSet ? JSON.stringify(v) : '';
-        control.options[0].textContent = def !== undefined ? `(default: ${formatValue(def)})` : '(unset)';
+        control.options[0].textContent = def !== undefined ? `Default (${formatValue(def)})` : '(unset)';
       } else {
         control.value = isSet ? formatValue(v) : '';
-        control.placeholder = def !== undefined ? `default: ${formatValue(def)}` : kind === 'raw' ? 'YAML or JSON value' : '';
+        control.placeholder = def !== undefined ? `Default: ${formatValue(def)}` : kind === 'raw' ? 'YAML or JSON' : '(unset)';
       }
     }
-    for (const { path, shorthand } of groups) {
+    for (const { path, shorthand, badge } of groups) {
       const v = getIn(values, path);
-      shorthand.textContent = v !== undefined && (v === null || typeof v !== 'object') ? ` = ${formatValue(v)} (editing a field below replaces this)` : '';
+      shorthand.textContent = v !== undefined && (v === null || typeof v !== 'object') ? `= ${formatValue(v)}` : '';
+      shorthand.title = shorthand.textContent ? 'Short form. Setting a field below replaces it.' : '';
+      const n = setCounts.get(JSON.stringify(path)) || 0;
+      badge.textContent = `${n} set`;
+      badge.hidden = !n;
     }
+    $('count').textContent = `${setTotal} set · ${fields.size} options`;
+    updateRuler();
     applyFilter();
   }
 
   function applyFilter() {
-    const q = document.getElementById('search').value.toLowerCase().trim();
-    const onlySet = document.getElementById('onlySet').checked;
+    const q = $('search').value.toLowerCase().trim();
+    const onlySet = $('onlySet').checked;
+    let shown = 0;
     for (const { row } of fields.values()) {
       row.hidden = (q && !row.dataset.search.includes(q)) || (onlySet && !row.classList.contains('set'));
+      if (!row.hidden) shown++;
     }
-    // Hide groups with no visible rows.
-    for (const g of [...document.querySelectorAll('details.group')].reverse()) {
-      g.hidden = !g.querySelector('.row:not([hidden])');
-      if (q || onlySet) g.open = !g.hidden;
+    // Hide groups with no visible rows; open the rest while a filter is active.
+    for (const g of [...groups].reverse()) {
+      g.details.hidden = !g.details.querySelector('.row:not([hidden])');
+      if (q || onlySet) g.details.open = !g.details.hidden;
     }
+    $('empty').hidden = shown > 0;
+  }
+
+  // Draws a vertical line in the preview at the effective ColumnLimit.
+  function updateRuler() {
+    const out = $('output');
+    if (!out) return;
+    const limit = values.ColumnLimit ?? defaults.ColumnLimit;
+    out.style.setProperty('--ruler', limit > 0 ? `${limit}ch` : '-10ch');
+    $('ruler-label').textContent = limit > 0 ? `Column limit ${limit}` : 'No column limit';
+  }
+
+  function setBusy(busy) {
+    const status = $('status');
+    if (!status || !isClangFormat) return;
+    $('output').classList.toggle('busy', busy);
+    if (busy) {
+      status.textContent = 'Formatting…';
+      status.className = 'status busy';
+    }
+  }
+
+  function buildSplitter(form) {
+    const splitter = el('div', { class: 'splitter', role: 'separator', 'aria-orientation': 'vertical', title: 'Drag to resize' });
+    const apply = (pct) => form.style.setProperty('--split', `${Math.min(80, Math.max(25, pct))}%`);
+    if (state.split) apply(state.split);
+    const move = (e) => {
+      const pct = (e.clientX / app.clientWidth) * 100;
+      apply(pct);
+      saveState({ split: Math.min(80, Math.max(25, pct)) });
+    };
+    const stop = () => {
+      splitter.classList.remove('dragging');
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', stop);
+    };
+    splitter.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); // no text selection while dragging
+      splitter.classList.add('dragging');
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', stop);
+    });
+    splitter.addEventListener('dblclick', () => {
+      form.style.removeProperty('--split');
+      saveState({ split: undefined });
+    });
+    return splitter;
+  }
+
+  function buildPreview(sample) {
+    const input = el('textarea', { id: 'sample', spellcheck: 'false', 'aria-label': 'Sample code' });
+    input.value = sample;
+    const sendSample = debounce(() => vscode.postMessage({ type: 'sample', text: input.value }), 300);
+    input.addEventListener('input', () => {
+      setBusy(true);
+      sendSample();
+    });
+    return el(
+      'section',
+      { class: 'preview' },
+      el('div', { class: 'pane-head' }, el('h2', {}, 'Sample'), el('span', { class: 'hint' }, 'Editable')),
+      input,
+      el(
+        'div',
+        { class: 'pane-head' },
+        el('h2', {}, 'Result'),
+        el('span', { id: 'ruler-label', class: 'hint' }),
+        el('span', { class: 'spacer' }),
+        el('span', { id: 'status', class: 'status' }),
+      ),
+      el('pre', { id: 'output', tabindex: '0', 'aria-label': 'Formatted code' }),
+    );
   }
 
   function init({ kind, schema, sample }) {
     rootSchema = schema;
-    app.className = kind === 'clang-format' ? 'with-preview' : '';
-    const toolbar = el(
-      'div',
-      { class: 'toolbar' },
-      el('input', { id: 'search', type: 'search', placeholder: 'Search options', oninput: applyFilter }),
-      el('label', {}, el('input', { id: 'onlySet', type: 'checkbox', onchange: applyFilter }), ' Only set'),
-      el('span', { class: 'spacer' }),
-      el('button', { onclick: () => vscode.postMessage({ type: 'openText' }) }, 'Open as Text'),
-    );
-    const notice = el('div', { id: 'notice', hidden: '' });
-    const form = el('div', { class: 'form' }, toolbar, notice, buildGroup(schema, []));
-    app.append(form);
+    isClangFormat = kind === 'clang-format';
+    app.className = isClangFormat ? 'with-preview' : '';
 
-    if (kind === 'clang-format') {
-      let timer;
-      const input = el('textarea', {
-        id: 'sample',
-        spellcheck: 'false',
-        oninput: () => {
-          clearTimeout(timer);
-          timer = setTimeout(() => vscode.postMessage({ type: 'sample', text: input.value }), 300);
-        },
-      });
-      input.value = sample;
-      app.append(
-        el(
-          'div',
-          { class: 'preview' },
-          el('h3', {}, 'Sample code (editable)'),
-          input,
-          el('h3', {}, 'Formatted with this config'),
-          el('pre', { id: 'output' }),
-        ),
-      );
-    }
+    const search = el('input', {
+      id: 'search',
+      type: 'search',
+      placeholder: 'Search options and descriptions',
+      'aria-label': 'Search options',
+      oninput: () => {
+        applyFilter();
+        saveState({ search: search.value });
+      },
+    });
+    search.value = state.search || '';
+    const onlySet = el('input', {
+      id: 'onlySet',
+      type: 'checkbox',
+      onchange: () => {
+        applyFilter();
+        saveState({ onlySet: onlySet.checked });
+      },
+    });
+    onlySet.checked = !!state.onlySet;
+    const toggleAll = el('button', {
+      class: 'secondary',
+      onclick: () => {
+        const open = !groups.some((g) => g.details.open);
+        groups.forEach((g) => (g.details.open = open));
+        toggleAll.textContent = open ? 'Collapse all' : 'Expand all';
+      },
+    }, 'Expand all');
+
+    const toolbar = el(
+      'header',
+      { class: 'toolbar' },
+      search,
+      el('label', { class: 'check' }, onlySet, 'Only set'),
+      toggleAll,
+      el('span', { class: 'spacer' }),
+      el('span', { id: 'count', class: 'hint' }),
+      el('button', { class: 'secondary', onclick: () => vscode.postMessage({ type: 'openText' }) }, 'Open as Text'),
+    );
+    const body = buildGroup(schema, []);
+    if (!groups.length) toggleAll.remove();
+    const form = el(
+      'main',
+      { class: 'form' },
+      toolbar,
+      el('div', { id: 'notice', class: 'notice', role: 'status', hidden: '' }),
+      el('div', { id: 'empty', class: 'empty', hidden: '' }, 'No options match.'),
+      body,
+    );
+    app.append(form);
+    if (isClangFormat) app.append(buildSplitter(form), buildPreview(sample));
   }
 
   window.addEventListener('message', ({ data: msg }) => {
@@ -217,10 +354,10 @@
         values = msg.value && typeof msg.value === 'object' ? msg.value : {};
         const notes = [...msg.errors];
         if (msg.docCount > 1) notes.push(`This file has ${msg.docCount} YAML documents. Only the first one is shown here.`);
-        const notice = document.getElementById('notice');
-        notice.textContent = notes.join('\n');
-        notice.hidden = !notes.length;
+        $('notice').textContent = notes.join('\n');
+        $('notice').hidden = !notes.length;
         refresh();
+        setBusy(true);
         break;
       }
       case 'defaults':
@@ -228,9 +365,12 @@
         refresh();
         break;
       case 'preview': {
-        const out = document.getElementById('output');
+        const out = $('output');
+        out.classList.remove('busy');
         out.classList.toggle('error', !!msg.error);
         out.textContent = msg.error || msg.output;
+        $('status').textContent = msg.error ? 'clang-format error' : 'Up to date';
+        $('status').className = 'status ' + (msg.error ? 'error' : 'ok');
         break;
       }
     }

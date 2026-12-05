@@ -13,6 +13,7 @@ VS Code custom editor for `.clang-format`, `_clang-format`, `.clangd` and `.clan
 - [x] Create-file commands (`Clang Config: Create .clang-format/.clangd/.clang-tidy`)
 - [x] Package `.vsix`
 - [x] GitHub repo (public) and push
+- [x] UI restyle and responsiveness pass
 - [ ] Manual test in a real Extension Development Host (F5)
 
 ## Log
@@ -23,6 +24,13 @@ VS Code custom editor for `.clang-format`, `_clang-format`, `.clangd` and `.clan
 - Webview form in browser with a mocked `acquireVsCodeApi` — search "shortfunc" shows 2 rows; select change posts `{type:'set', path:['AllowShortFunctionsOnASingleLine'], value:'Inline'}`; ColumnLimit placeholder `default: 80`; clangd "Only set" shows CompileFlags.Add and Diagnostics.UnusedIncludes
 - Package — `npm run package` → `clang-config-editor-0.1.0.vsix (13 files, 84.6 KB)`
 
+- UI pass, checked in browser with mocked VS Code API at 1280x800, 1000x700 and 375x812:
+  - typing `8` in IndentWidth sends `set IndentWidth 8` after 400 ms; status shows `Formatting…` then `Up to date`
+  - search "brace" opens BraceWrapping group with badge `1 set`; toolbar count `4 set · 254 options`
+  - 375 px width: form stacked above sample and result, both visible
+  - splitter drag: `--split` set to `25%` (clamped minimum)
+- `npm run build` → Done; `npm test` → pass 6; `node --check media/editor.js` → ok
+
 ## Unverified / Pending
 - Extension not yet run inside a real VS Code window: custom editor activation, WorkspaceEdit round trip, preview message flow and create-file commands are NOT tested.
 
@@ -31,7 +39,8 @@ VS Code custom editor for `.clang-format`, `_clang-format`, `.clangd` and `.clan
 |-------|-------|-----|----------|
 | `node --test src/` MODULE_NOT_FOUND | directory arg not a test glob | `node --test src/*.test.mts` | `npm test` → pass 6 |
 | `Cannot find name 'setTimeout'` | TS 7 does not auto-include `@types` | `"types": ["node","vscode"]` in tsconfig | `npm run build` → Done |
+| Splitter did not move on drag | pointer capture did not receive moves | listen on `window` for pointermove/pointerup | drag → `--split: 25%` |
 | Options like AlignConsecutiveAssignments shown as raw text | schema uses `oneOf: [enum, object]` | render the object variant as a group; nested set replaces scalar shorthand | browser screenshot; test "nested set replaces a scalar shorthand" passes |
 
 ## Current State
-The extension builds, unit tests pass, and a `.vsix` is produced. The webview form was checked in a browser with mocked VS Code messages. It has not been run in a real VS Code Extension Development Host yet. Next: press F5, open `test-fixtures/.clang-format`, toggle options, and check the file text, undo and preview.
+The extension builds, unit tests pass, and a `.vsix` is produced. The webview (restyled, with debounced live inputs, set-count badges, column-limit ruler in the preview, draggable splitter, stacked layout under 760 px) was checked in a browser with mocked VS Code messages. It has not been run in a real VS Code Extension Development Host yet. Next: press F5, open `test-fixtures/.clang-format`, toggle options, and check the file text, undo and preview.
